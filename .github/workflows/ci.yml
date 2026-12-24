@@ -1,0 +1,60 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version: "1.26.12" }
+      - run: test -z "$(gofmt -l .)"
+      - run: go mod tidy -diff
+      - run: go vet ./...
+      - run: go test -race -timeout 30m ./...
+      - run: CGO_ENABLED=0 go test ./cmd/signer ./internal/sign
+
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      ubuntu-latest: ${{ steps.sums.outputs.ubuntu-latest }}
+      macos-latest: ${{ steps.sums.outputs.macos-latest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version: "1.26.12" }
+      - run: ./scripts/build-release.sh ci
+      - id: sums
+        run: echo "${{ matrix.os }}=$(sort dist/SHA256SUMS | tr '\n' ';')" >>"$GITHUB_OUTPUT"
+
+  reproducible:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          LINUX: ${{ needs.build.outputs.ubuntu-latest }}
+          MACOS: ${{ needs.build.outputs.macos-latest }}
+        run: test -n "$LINUX" && test "$LINUX" = "$MACOS"
+
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version: "1.26.12" }
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
