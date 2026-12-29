@@ -69,6 +69,20 @@ func TestLoad_RejectsUnknownField(t *testing.T) {
 	}
 }
 
+// Another letter case or a second value could make a person read one policy and the signer another
+func TestLoad_NamesMustMatchOnce(t *testing.T) {
+	const fields = `"chainId": "31337", "controller": "0xabc", "vault": "0xdef",
+		"auditor": "0x111", "projectId": "p1", "profileDigest": "0xdigest"`
+	if _, err := Load(writePolicyFile(t, "{"+fields+"}")); err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range []string{`"vault": "0xbad"`, `"Vault": "0xbad"`, `"AUDITOR": "0xbad"`} {
+		if _, err := Load(writePolicyFile(t, "{"+fields+", "+extra+"}")); err == nil {
+			t.Errorf("accepted a policy with %s added", extra)
+		}
+	}
+}
+
 func TestLoad_RejectsMissingRequiredFields(t *testing.T) {
 	for _, missing := range []string{"chainId", "controller", "vault", "auditor", "projectId", "profileDigest"} {
 		fields := map[string]string{

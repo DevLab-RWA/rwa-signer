@@ -259,6 +259,31 @@ func TestParseManifest_RejectsWrongVersion(t *testing.T) {
 	}
 }
 
+func TestParseManifest_NamesMustMatchOnce(t *testing.T) {
+	var files []ManifestFile
+	for path, data := range mandatoryPackageFiles(nil) {
+		files = append(files, manifestFileEntry(path, data, "application/json"))
+	}
+	raw, err := json.Marshal(Manifest{
+		PackageVersion: "1.0",
+		PrimaryType:    "MintAttestation",
+		ProfileDigest:  "0x" + strings.Repeat("11", 32),
+		MetadataDigest: "0x" + strings.Repeat("22", 32),
+		Files:          files,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseManifest(raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, extra := range []string{`"primaryType":"BurnAttestation"`, `"PrimaryType":"BurnAttestation"`} {
+		if _, err := ParseManifest([]byte("{" + extra + "," + string(raw[1:]))); err == nil {
+			t.Errorf("accepted a manifest with %s added", extra)
+		}
+	}
+}
+
 // Reject duplicate manifest paths instead of shadowing an earlier declaration
 func TestParseManifest_RejectsDuplicatePaths(t *testing.T) {
 	contents := mandatoryPackageFiles(map[string][]byte{"proofs/a.pdf": []byte("x")})
