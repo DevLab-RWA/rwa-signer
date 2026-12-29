@@ -3,7 +3,7 @@ module github.com/devlab-rwa/rwa-signer
 go 1.26.12
 
 require (
-	github.com/devlab-rwa/rwa-spec v1.0.0
+	github.com/devlab-rwa/rwa-spec v1.0.1
 	github.com/ethereum/go-ethereum v1.17.4
 	golang.org/x/crypto v0.58.0
 	golang.org/x/term v0.47.0

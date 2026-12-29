@@ -26,9 +26,9 @@ Every run needs an independent local `--policy` pinning `chainId`, `controller`,
    itself from its inventory.
 3. `internal/profile` checks fixed `profileVersion`, UUID `projectId`, bounded strings,
    `displayFields` and unknown fields, including nested display-field members. Optional `legal`
-   follows the [legal descriptor rules](https://github.com/DevLab-RWA/rwa-spec/blob/v1.0.0/spec/asset-profile.md#legal-descriptor).
+   follows the [legal descriptor rules](https://github.com/DevLab-RWA/rwa-spec/blob/v1.0.1/spec/asset-profile.md#legal-descriptor).
    `go/dialect` compiles `assetSchema` under
-   [`rwa-profile-assetSchema/1`](https://github.com/DevLab-RWA/rwa-spec/blob/v1.0.0/spec/profile-schema-dialect.md), accepting:
+   [`rwa-profile-assetSchema/1`](https://github.com/DevLab-RWA/rwa-spec/blob/v1.0.1/spec/profile-schema-dialect.md), accepting:
 
    - Validation: `type`, `properties`, `required`, `additionalProperties`, `items`, `$ref`, `enum`,
      `const`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, `exclusiveMinimum`,

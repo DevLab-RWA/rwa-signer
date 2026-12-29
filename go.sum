@@ -18,8 +18,8 @@ github.com/decred/dcrd/crypto/blake256 v1.0.0 h1:/8DMNYp9SGi5f0w7uCm6d6M4OU2rGFK
 github.com/decred/dcrd/crypto/blake256 v1.0.0/go.mod h1:sQl2p6Y26YV+ZOcSTP6thNdn47hh8kt6rqSlvmrXFAc=
 github.com/decred/dcrd/dcrec/secp256k1/v4 v4.0.1 h1:YLtO71vCjJRCBcrPMtQ9nqBsqpA1m5sE92cU+pd5Mcc=
 github.com/decred/dcrd/dcrec/secp256k1/v4 v4.0.1/go.mod h1:hyedUtir6IdtD/7lIxGeCxkaw7y45JueMRL4DIyJDKs=
-github.com/devlab-rwa/rwa-spec v1.0.0 h1:Rt5hLMdVMJvzKpU7mqVkl7KkoTEK5+jRp4ks8OFjZ4s=
-github.com/devlab-rwa/rwa-spec v1.0.0/go.mod h1:l1qCrZPHpAdjCrsMtvOJeZ+hTR1aEo21FU6GAlhDeTU=
+github.com/devlab-rwa/rwa-spec v1.0.1 h1:4NJxlD3J7aPUdIBybKjikz/EJG+Q164TgVTflYBUZxg=
+github.com/devlab-rwa/rwa-spec v1.0.1/go.mod h1:l1qCrZPHpAdjCrsMtvOJeZ+hTR1aEo21FU6GAlhDeTU=
 github.com/emicklei/dot v1.6.2 h1:08GN+DD79cy/tzN6uLCT84+2Wk9u+wvqP+Hkx/dIR8A=
 github.com/emicklei/dot v1.6.2/go.mod h1:DeV7GvQtIw4h2u73RKBkkFdvVAz0D9fzeJrgPW6gy/s=
 github.com/ethereum/c-kzg-4844/v2 v2.1.6 h1:xQymkKCT5E2Jiaoqf3v4wsNgjZLY0lRSkZn27fRjSls=

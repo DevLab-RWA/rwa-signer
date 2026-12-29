@@ -80,9 +80,9 @@ The same source and Go version give the same bytes on Linux and macOS. The scrip
 and downloads the dependencies into `/tmp/rwa-signer-build`, which it removes at the end:
 
 ```
-git clone --branch v1.0.0 https://github.com/DevLab-RWA/rwa-signer.git
+git clone --branch v1.1.0 https://github.com/DevLab-RWA/rwa-signer.git
 cd rwa-signer
-./scripts/build-release.sh v1.0.0
+./scripts/build-release.sh v1.1.0
 cat dist/SHA256SUMS
 ```
 
