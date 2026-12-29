@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"math/big"
 	"strconv"
@@ -98,9 +97,7 @@ func displayString(v canon.Value) string {
 		return "false"
 	case string:
 		return t
-	case json.Number:
-		return t.String()
-	default:
+	default: // numbers as in the digest, where 9007199254740993.0 is 9007199254740992
 		b, err := canon.Marshal(v)
 		if err != nil {
 			return fmt.Sprintf("<unrenderable: %v>", err)

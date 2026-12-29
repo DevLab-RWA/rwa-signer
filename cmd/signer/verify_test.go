@@ -1,9 +1,13 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"math/big"
 	"os"
 	"os/exec"
@@ -73,6 +77,58 @@ func (f verifyFixture) edited(edit func(r map[string]any)) string {
 	return writeTemp(f.t, "result.json", raw)
 }
 
+// rezip changes one file of a package and leaves the manifest as it is
+func rezip(t *testing.T, raw []byte, name string, edit func([]byte) []byte) []byte {
+	t.Helper()
+	archive, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{}
+	for _, f := range archive.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if files[f.Name], err = io.ReadAll(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	changed := edit(files[name])
+	if bytes.Equal(changed, files[name]) {
+		t.Fatalf("%s did not change: %s", name, changed)
+	}
+	files[name] = changed
+	var manifest map[string]any
+	if err := json.Unmarshal(files["manifest.json"], &manifest); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range manifest["files"].([]any) {
+		if entry := f.(map[string]any); entry["path"] == name {
+			sum := sha256.Sum256(changed)
+			entry["sha256"], entry["size"] = hex.EncodeToString(sum[:]), len(changed)
+		}
+	}
+	if files["manifest.json"], err = json.Marshal(manifest); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	w := zip.NewWriter(&out)
+	for name, data := range files {
+		f, err := w.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
 func writeTemp(t *testing.T, name string, data []byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
@@ -118,8 +174,17 @@ func TestE2E_VerifyRejectsMismatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Some bytes of a ZIP header have no effect, so break the content of a file
+	archive, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	offset, err := archive.File[0].DataOffset()
+	if err != nil {
+		t.Fatal(err)
+	}
 	broken := append([]byte(nil), raw...)
-	broken[len(broken)/2] ^= 0xff
+	broken[offset] ^= 0xff
 	f.reject(writeTemp(t, "broken.rwa", broken), f.result, f.policy, "package")
 
 	other := buildPackageWithOverrides(t, testChainID, testController, testVault, docOverrides{key: key, nonce: "43"})

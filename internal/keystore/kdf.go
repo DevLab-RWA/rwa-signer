@@ -27,19 +27,15 @@ const (
 // v3KDFHeader reads parameters for strength checks before go-ethereum derives the key
 type v3KDFHeader struct {
 	Crypto struct {
-		KDF       string          `json:"kdf"`
-		KDFParams json.RawMessage `json:"kdfparams"`
+		KDF string `json:"kdf"`
+		// A map keeps "n" and "N" apart, as in go-ethereum
+		KDFParams map[string]any `json:"kdfparams"`
 	} `json:"crypto"`
 }
 
-type scryptParams struct {
-	N int `json:"n"`
-	R int `json:"r"`
-	P int `json:"p"`
-}
-
-type pbkdf2Params struct {
-	C int `json:"c"`
+func (h v3KDFHeader) param(name string) int {
+	n, _ := h.Crypto.KDFParams[name].(float64)
+	return int(n)
 }
 
 // checkV3KDFStrength rejects malformed, weak or excessive KDF parameters before DecryptKey
@@ -50,10 +46,7 @@ func checkV3KDFStrength(keyJSON []byte) error {
 	}
 	switch hdr.Crypto.KDF {
 	case "scrypt":
-		var p scryptParams
-		if err := json.Unmarshal(hdr.Crypto.KDFParams, &p); err != nil {
-			return fmt.Errorf("keystore: parsing scrypt kdfparams: %w", err)
-		}
+		p := struct{ N, R, P int }{hdr.param("n"), hdr.param("r"), hdr.param("p")}
 		if p.N < MinScryptN || p.R < MinScryptR || p.P < MinScryptP {
 			return fmt.Errorf("keystore: scrypt parameters (N=%d r=%d p=%d) are weaker than the minimum policy (N>=%d r>=%d p>=%d); refusing to unlock a keystore with downgraded KDF parameters; to keep this key, decrypt it with the tool that created it and re-encrypt it with \"signer keystore import\"", p.N, p.R, p.P, MinScryptN, MinScryptR, MinScryptP)
 		}
@@ -69,10 +62,7 @@ func checkV3KDFStrength(keyJSON []byte) error {
 			return fmt.Errorf("keystore: scrypt parameters (N=%d r=%d) would use ~%d MiB of memory, exceeding the %d MiB policy ceiling; refusing to unlock", p.N, p.R, scryptMemory/(1<<20), maxScryptMemoryBytes/(1<<20))
 		}
 	case "pbkdf2":
-		var p pbkdf2Params
-		if err := json.Unmarshal(hdr.Crypto.KDFParams, &p); err != nil {
-			return fmt.Errorf("keystore: parsing pbkdf2 kdfparams: %w", err)
-		}
+		p := struct{ C int }{hdr.param("c")}
 		if p.C < MinPBKDF2Iterations {
 			return fmt.Errorf("keystore: pbkdf2 iteration count (c=%d) is weaker than the minimum policy (c>=%d); refusing to unlock a keystore with downgraded KDF parameters; to keep this key, decrypt it with the tool that created it and re-encrypt it with \"signer keystore import\"", p.C, MinPBKDF2Iterations)
 		}

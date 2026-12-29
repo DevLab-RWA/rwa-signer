@@ -228,3 +228,30 @@ func TestReadShare_RefusesTrailingDataAndMissingFile(t *testing.T) {
 		t.Errorf("ReadShare of an invalid share error = %v, want validation error", err)
 	}
 }
+
+func TestWrite_KeepsExistingFiles(t *testing.T) {
+	r, err := New("0x"+strings.Repeat("ab", 20), "MintAttestation", "0x"+strings.Repeat("cd", 32), "0x"+strings.Repeat("ef", 65))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	victim, link := filepath.Join(dir, "victim"), filepath.Join(dir, "link")
+	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{victim}
+	if os.Symlink(victim, link) == nil {
+		paths = append(paths, link)
+	}
+	for _, path := range paths {
+		if err := CheckFree(path); err == nil || !strings.Contains(err.Error(), "already exists") {
+			t.Errorf("CheckFree(%s) = %v", path, err)
+		}
+		if err := Write(path, r); err == nil || !strings.Contains(err.Error(), "already exists") {
+			t.Errorf("Write(%s) = %v", path, err)
+		}
+	}
+	if got := mustRead(t, victim); got != "keep" {
+		t.Errorf("the file was changed: %q", got)
+	}
+}

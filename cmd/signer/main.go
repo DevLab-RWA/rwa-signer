@@ -20,6 +20,7 @@ import (
 	"github.com/devlab-rwa/rwa-signer/internal/output"
 	"github.com/devlab-rwa/rwa-signer/internal/policy"
 	"github.com/devlab-rwa/rwa-signer/internal/sign"
+	"github.com/devlab-rwa/rwa-signer/internal/textsafe"
 	"github.com/devlab-rwa/rwa-signer/internal/ui"
 	"github.com/devlab-rwa/rwa-spec/go/eip712"
 	"github.com/ethereum/go-ethereum/common"
@@ -31,33 +32,27 @@ func main() {
 		usage()
 		os.Exit(2)
 	}
+	var err error
 	switch os.Args[1] {
 	case "sign":
-		if err := runSign(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "signer: error:", err)
-			os.Exit(1)
-		}
+		err = runSign(os.Args[2:])
 	case "verify":
-		if err := runVerify(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "signer: error:", err)
-			os.Exit(1)
-		}
+		err = runVerify(os.Args[2:])
 	case "combine":
-		if err := runCombine(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "signer: error:", err)
-			os.Exit(1)
-		}
+		err = runCombine(os.Args[2:])
 	case "keystore":
-		if err := runKeystoreCmd(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "signer: error:", err)
-			os.Exit(1)
-		}
+		err = runKeystoreCmd(os.Args[2:])
 	case "-h", "--help", "help":
 		usage()
 	default:
 		fmt.Fprintf(os.Stderr, "signer: unknown command %q\n", os.Args[1])
 		usage()
 		os.Exit(2)
+	}
+	if err != nil {
+		// Errors quote names and values from the package
+		fmt.Fprintln(os.Stderr, "signer: error:", textsafe.SanitizeForTerminal(err.Error()))
+		os.Exit(1)
 	}
 }
 
@@ -218,8 +213,19 @@ func runSign(args []string) error {
 	ui.RenderActionBanner(os.Stdout, td.PrimaryType)
 	ui.Render(os.Stdout, fmt.Sprintf("Review %s - %s", td.PrimaryType, pkgPath), critical, displayFields)
 
+	outPath := f.out
+	if outPath == "" && pol.Safe == nil {
+		outPath = filepath.Join(filepath.Dir(pkgPath), "signed-result.json")
+	}
+	if outPath != "" {
+		if err := output.CheckFree(outPath); err != nil {
+			return err
+		}
+	}
+
+	stdin := newStdinLineReader(os.Stdin)
 	if !f.yes {
-		confirmed, err := ui.Confirm(os.Stdout, os.Stdin, "Sign this attestation")
+		confirmed, err := ui.Confirm(os.Stdout, stdin, "Sign this attestation")
 		if err != nil {
 			return err
 		}
@@ -228,7 +234,7 @@ func runSign(args []string) error {
 		}
 	}
 
-	sig, signerAddr, err := signDigest(signHash, f)
+	sig, signerAddr, err := signDigest(signHash, f, stdin)
 	if err != nil {
 		return err
 	}
@@ -242,14 +248,13 @@ func runSign(args []string) error {
 		if err != nil {
 			return fmt.Errorf("building the signature share: %w", err)
 		}
-		outPath := f.out
 		if outPath == "" {
 			outPath = filepath.Join(filepath.Dir(pkgPath), "signature-share-"+strings.ToLower(signerAddr.Hex())+".json")
 		}
 		if err := output.WriteShare(outPath, share); err != nil {
 			return fmt.Errorf("writing the signature share: %w", err)
 		}
-		fmt.Fprintf(os.Stdout, "\nSigned as Safe owner %s. Wrote %s\nCollect shares from at least %d owners, then run: signer combine --policy <policy.json> <share.json>...\n", signerAddr.Hex(), outPath, pol.Safe.Threshold)
+		fmt.Fprintf(os.Stdout, "\nSigned as Safe owner %s. Wrote %s\nCollect shares from at least %d owners, then run: signer combine --policy <policy.json> <share.json>...\n", signerAddr.Hex(), textsafe.SanitizeForTerminal(outPath), pol.Safe.Threshold)
 		return nil
 	}
 	if signerAddr != declaredAuditor {
@@ -261,15 +266,11 @@ func runSign(args []string) error {
 		return fmt.Errorf("building signed-result.json: %w", err)
 	}
 
-	outPath := f.out
-	if outPath == "" {
-		outPath = filepath.Join(filepath.Dir(pkgPath), "signed-result.json")
-	}
 	if err := output.Write(outPath, result); err != nil {
 		return fmt.Errorf("writing signed-result.json: %w", err)
 	}
 
-	fmt.Fprintf(os.Stdout, "\nSigned. Wrote %s\n", outPath)
+	fmt.Fprintf(os.Stdout, "\nSigned. Wrote %s\n", textsafe.SanitizeForTerminal(outPath))
 	return nil
 }
 
@@ -323,7 +324,7 @@ func runCombine(args []string) error {
 			return fmt.Errorf("%s: safeMessageHash %s is not the Safe message hash %s of its digest", path, share.SafeMessageHash, safeHash.Hex())
 		}
 		sig, _ := hex.DecodeString(strings.TrimPrefix(share.Signature, "0x")) // ReadShare validated the hex
-		signer, err := eip712.Recover(safeHash, sig)
+		signer, err := recoverStrict(safeHash, sig)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -358,13 +359,13 @@ func runCombine(args []string) error {
 	if err := output.Write(outPath, result); err != nil {
 		return fmt.Errorf("writing signed-result.json: %w", err)
 	}
-	fmt.Fprintf(os.Stdout, "Combined %d owner signatures (threshold %d) for Safe %s. Wrote %s\n", len(sigs), pol.Safe.Threshold, safe.Hex(), outPath)
+	fmt.Fprintf(os.Stdout, "Combined %d owner signatures (threshold %d) for Safe %s. Wrote %s\n", len(sigs), pol.Safe.Threshold, safe.Hex(), textsafe.SanitizeForTerminal(outPath))
 	return nil
 }
 
 // signDigest signs through the selected keystore or hardware adapter, returning
 // signature and key address
-func signDigest(digest common.Hash, f signFlags) ([]byte, common.Address, error) {
+func signDigest(digest common.Hash, f signFlags, stdin *bufio.Reader) ([]byte, common.Address, error) {
 	if f.hardware != "" {
 		hw, err := hardware.Open(hardware.DeviceKind(f.hardware))
 		if err != nil {
@@ -415,7 +416,7 @@ func signDigest(digest common.Hash, f signFlags) ([]byte, common.Address, error)
 		keystore.ZeroBytes(data) // data and trimmed share a backing array
 	}
 	if password == "" {
-		pw, err := readPassword(os.Stdin)
+		pw, err := readPasswordPrompt(os.Stdin, stdin, "Keystore password: ")
 		if err != nil {
 			return nil, common.Address{}, fmt.Errorf("reading password: %w", err)
 		}
@@ -483,12 +484,7 @@ func checkPasswordFilePermissions(path string) error {
 	return nil
 }
 
-// readPassword reads from stdin and suppresses echo on a terminal
-func readPassword(stdin *os.File) ([]byte, error) {
-	return readPasswordPrompt(stdin, newStdinLineReader(stdin), "Keystore password: ")
-}
-
-// newStdinLineReader shares buffered stdin across password prompts so read-ahead
+// newStdinLineReader shares buffered stdin across all prompts so read-ahead
 // preserves later input lines
 func newStdinLineReader(stdin *os.File) *bufio.Reader {
 	return bufio.NewReader(stdin)

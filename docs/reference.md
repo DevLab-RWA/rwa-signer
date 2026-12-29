@@ -76,10 +76,10 @@ Every run needs an independent local `--policy` pinning `chainId`, `controller`,
     digest and 65-byte `[R‖S‖V]` with V=27/28. Auditor-address matching happens afterward: mismatch
     prevents output but may leave unlock/signature audit entries.
 11. Write `signed-result.json` beside the package or at `--out`, after `SignedResult.Validate`
-    checks field formats.
+    checks field formats. An existing file or link at that path is an error and stays as it is.
 
 Safe mode replaces steps 10/11 as described below. Errors return nonzero status; validation,
-confirmation and identity failures precede output. Write errors may leave partial files;
+confirmation and identity failures precede output. A failed write leaves no file;
 audit, anchor and throttle side effects follow "Keys and secrets".
 
 ## What `verify` does
@@ -181,7 +181,7 @@ signer cannot query:
 ```
 
 All six deployment fields are required/nonempty; `chainId` must parse as a decimal integer.
-`policy.Load` rejects unknown fields. `maxAttestationLifetimeHours` defaults to 720 (30 days)
+`policy.Load` rejects unknown and repeated fields; letter case matters. `maxAttestationLifetimeHours` defaults to 720 (30 days)
 when omitted/zero and rejects negatives; optional `safe` selects multisig signing.
 
 Signing compares project IDs exactly, addresses/digests case-insensitively, and the numeric
@@ -218,7 +218,7 @@ lowercase owner in the filename, or at `--out`, rather than a final result. Its 
 signer combine --policy <path-to-policy.json> [--out <path>] <share.json>...
 ```
 
-`combine` needs Safe policy/shares, not a key. It rejects unknown fields and bad formats, requires
+`combine` needs Safe policy/shares, not a key. It rejects unknown fields and bad formats, V outside 27/28 and high S values, requires
 policy Safe/chain and common primary type/digest, recomputes Safe hashes, and requires recovery
 to the declared owner with policy membership. Duplicate owners or fewer than threshold fail.
 

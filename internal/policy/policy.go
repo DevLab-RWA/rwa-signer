@@ -3,14 +3,13 @@
 package policy
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"math/big"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/devlab-rwa/rwa-signer/internal/strict"
 	"github.com/ethereum/go-ethereum/common"
 )
 
@@ -73,13 +72,8 @@ func Load(path string) (*Policy, error) {
 	}
 
 	var f fileShape
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&f); err != nil {
+	if err := strict.Decode(raw, &f); err != nil {
 		return nil, fmt.Errorf("policy: parsing %s: %w", path, err)
-	}
-	if dec.More() {
-		return nil, fmt.Errorf("policy: %s: trailing data after JSON value", path)
 	}
 
 	required := []struct{ name, value string }{

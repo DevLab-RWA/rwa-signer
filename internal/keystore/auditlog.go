@@ -227,6 +227,9 @@ func VerifyAuditLogAnchored(keystorePath, anchorPath string) error {
 	if err := json.Unmarshal(anchorLines[len(anchorLines)-1], &lastAnchor); err != nil {
 		return fmt.Errorf("keystore: anchor log is corrupted: %w", err)
 	}
+	if lastAnchor.Seq < 1 {
+		return fmt.Errorf("keystore: anchor log is corrupted: its last entry has seq=%d", lastAnchor.Seq)
+	}
 
 	mainLines, err := readAuditLines(keystorePath)
 	if err != nil {

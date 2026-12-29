@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"math/big"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/devlab-rwa/rwa-signer/internal/profile"
@@ -107,5 +109,31 @@ func TestLegalFields(t *testing.T) {
 	}
 	if n := len(legalFields(&profile.Legal{Wrapper: "claim"})); n != 1 {
 		t.Fatalf("wrapper-only produced %d lines", n)
+	}
+}
+
+// The digest covers the rounded number, so the screen must show that one
+func TestDisplayStringMatchesTheDigest(t *testing.T) {
+	for literal, want := range map[string]string{"9007199254740993.0": "9007199254740992", "1.50": "1.5", "1e3": "1000", "42": "42"} {
+		if got := displayString(json.Number(literal)); got != want {
+			t.Errorf("%s is shown as %s, want %s", literal, got, want)
+		}
+	}
+}
+
+func TestParseTypedData_IsStrict(t *testing.T) {
+	const good = `{"primaryType":"BurnAttestation","domain":{"name":"RWA-Supply-Attestation","version":"1","chainId":1,"verifyingContract":"0x1111111111111111111111111111111111111111"},"message":{"auditor":"0x1111111111111111111111111111111111111111","profileDigest":"0x1111111111111111111111111111111111111111111111111111111111111111","operationId":"0x1111111111111111111111111111111111111111111111111111111111111111","metadataDigest":"0x1111111111111111111111111111111111111111111111111111111111111111","amount":"1","nonce":"7","validUntil":1,"vault":"0x1111111111111111111111111111111111111111"}}`
+	if _, err := parseTypedData([]byte(good)); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range [][2]string{
+		{`"chainId":1`, `"chainId":"1"`},
+		{`"nonce":"7"`, `"nonce":"7","nonce":"42"`},
+		{`"nonce":"7"`, `"nonce":"7","Nonce":"42"`},
+		{`"message":`, `"MESSAGE":`},
+	} {
+		if _, err := parseTypedData([]byte(strings.Replace(good, c[0], c[1], 1))); err == nil {
+			t.Errorf("%s was accepted", c[1])
+		}
 	}
 }

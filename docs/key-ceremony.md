@@ -98,6 +98,7 @@ Give the operator the address. The auditor is set on chain by the project admin,
    operation ID, proofs, expiry. A warning about a missing proof means you must check that document
    elsewhere before signing.
 4. Answer `y` only if everything matches. A signed mint or burn cannot be recalled by you.
+   The signer does not replace an existing `signed-result.json`; move an old one away first.
 5. Run `signer verify request.rwa signed-result.json --policy policy.json`.
 6. Move only `signed-result.json` back. It holds no secrets, but anyone who has it can submit the
    authorization until it expires.

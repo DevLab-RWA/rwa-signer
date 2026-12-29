@@ -3,12 +3,15 @@
 package output
 
 import (
-	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"regexp"
 	"time"
+
+	"github.com/devlab-rwa/rwa-signer/internal/strict"
 )
 
 // SignedResult is the final mint or burn authorization
@@ -150,13 +153,8 @@ func readJSON(path string, v any) error {
 	if err != nil {
 		return fmt.Errorf("output: reading %s: %w", path, err)
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
+	if err := strict.Decode(raw, v); err != nil {
 		return fmt.Errorf("output: parsing %s: %w", path, err)
-	}
-	if dec.More() {
-		return fmt.Errorf("output: %s: trailing data after JSON value", path)
 	}
 	return nil
 }
@@ -183,10 +181,31 @@ func writeJSON(path string, v any) error {
 		return fmt.Errorf("output: marshaling %s: %w", path, err)
 	}
 	data = append(data, '\n')
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	// O_EXCL replaces no file and follows no link
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		return existsError(path)
+	} else if err != nil {
+		return fmt.Errorf("output: writing %s: %w", path, err)
+	}
+	_, err = f.Write(data)
+	if err := errors.Join(err, f.Close()); err != nil {
+		os.Remove(path)
 		return fmt.Errorf("output: writing %s: %w", path, err)
 	}
 	return nil
+}
+
+// CheckFree refuses a path that is already taken, also by a link
+func CheckFree(path string) error {
+	if _, err := os.Lstat(path); err == nil {
+		return existsError(path)
+	}
+	return nil
+}
+
+func existsError(path string) error {
+	return fmt.Errorf("output: %s already exists; move it away or choose another path with --out", path)
 }
 
 func validatePrimaryType(primaryType string) error {

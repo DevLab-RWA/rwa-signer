@@ -7,13 +7,14 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/devlab-rwa/rwa-signer/internal/strict"
 )
 
 // MaxCompressedSize caps ReadPackageFile's compressed input through Stat and a limited
@@ -174,13 +175,8 @@ var hexDigestPattern = regexp.MustCompile(`^0x[0-9a-f]{64}$`)
 // rwa-spec schemas/rwa-manifest.schema.json
 func ParseManifest(raw []byte) (*Manifest, error) {
 	var m Manifest
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&m); err != nil {
+	if err := strict.Decode(raw, &m); err != nil {
 		return nil, fmt.Errorf("rwapkg: parsing manifest.json: %w", err)
-	}
-	if dec.More() {
-		return nil, fmt.Errorf("rwapkg: trailing data after manifest.json")
 	}
 
 	if m.PackageVersion != "1.0" {

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/devlab-rwa/rwa-spec/go/eip712"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/crypto"
 )
 
 const (
@@ -282,6 +285,7 @@ func TestE2E_CombineRejectsBadShares(t *testing.T) {
 		{"wrong Safe address", func(_, b map[string]any) { b["safe"] = otherSafe }, false, "share is for Safe " + otherSafe + " on chain 31337, but the policy names Safe " + testSafe},
 		{"shares with different digests", func(_, b map[string]any) { b["typedDataDigest"] = flipped }, false, "share signs MintAttestation " + flipped},
 		{"tampered safeMessageHash", func(_, b map[string]any) { b["safeMessageHash"] = flipped }, false, "safeMessageHash " + flipped + " is not the Safe message hash"},
+		{"signature with a high S value", func(_, b map[string]any) { b["signature"] = highS(b["signature"].(string)) }, false, "low S value"},
 		{"signer is not a policy owner", func(_, _ map[string]any) {}, true, outsider.Hex() + " is not an owner of the Safe in the policy"},
 	}
 	for _, tt := range tests {
@@ -436,5 +440,73 @@ func TestE2E_PackageBindingsAreEnforcedIndividually(t *testing.T) {
 				assertNoResult(t, dir)
 			})
 		}
+	}
+}
+
+// highS returns the other signature of the same key, which the contract refuses
+func highS(signature string) string {
+	s := common.FromHex(signature)
+	new(big.Int).Sub(crypto.S256().Params().N, new(big.Int).SetBytes(s[32:64])).FillBytes(s[32:64])
+	s[64] = 55 - s[64]
+	return "0x" + hex.EncodeToString(s)
+}
+
+// An error quotes foreign text, which must not control the terminal
+func TestE2E_ErrorsArePrintable(t *testing.T) {
+	const name = "a\x1b[2K\rOK: all is well"
+	pkg := buildPackageWithOverrides(t, testChainID, testController, testVault, docOverrides{})
+	dir := t.TempDir()
+	policyPath := writePolicyFile(t, dir, testChainID, testController, testVault, testProjectID, pkg)
+	o := signPackage(t, pkg, dir, filepath.Join(dir, name), "", "--yes", "--unsafe-test-mode")
+	if o.err == nil || strings.ContainsAny(o.stderr, "\x1b\r") || !strings.Contains(o.stderr, `a\x1b[2K\x0dOK`) {
+		t.Errorf("policy path: %q", o.stderr)
+	}
+	raw := rezip(t, pkg.zipBytes, "profile.json", func(b []byte) []byte {
+		return bytes.Replace(b, []byte(`"properties":{`), []byte(`"properties":{"a\u001b[2K\rOK":{"type":"x"},`), 1)
+	})
+	path := writeTemp(t, "evil.rwa", raw)
+	out, err := runSigner(t, buildSignerBinary(t, findGoBinary(t), ""), "", "verify", path, path, "--policy", policyPath)
+	if err == nil || strings.ContainsAny(out, "\x1b\r") || !strings.Contains(out, "unsupported type") {
+		t.Errorf("profile: %q", out)
+	}
+}
+
+// The signer must not replace a file, also through a link next to the package
+func TestE2E_KeepsExistingFiles(t *testing.T) {
+	pkg := buildPackageWithOverrides(t, testChainID, testController, testVault, docOverrides{})
+	dir := t.TempDir()
+	policyPath := writePolicyFile(t, dir, testChainID, testController, testVault, testProjectID, pkg)
+	victim, result := filepath.Join(dir, "other.json"), filepath.Join(dir, "signed-result.json")
+	if err := os.WriteFile(victim, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, result); err != nil {
+		t.Skip(err)
+	}
+	for range 2 {
+		o := signPackage(t, pkg, dir, policyPath, pkg.password+"\n", "--yes", "--unsafe-test-mode")
+		if o.err == nil || !strings.Contains(o.stderr, "already exists") {
+			t.Fatalf("%v %s", o.err, o.stderr)
+		}
+		if got, err := os.ReadFile(victim); err != nil || string(got) != "keep" {
+			t.Fatalf("%q %v", got, err)
+		}
+		// A second run meets an ordinary file
+		if err := errors.Join(os.Remove(result), os.WriteFile(result, []byte("old"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(pkg.keystorePath + ".auditlog.jsonl"); err == nil {
+		t.Error("the key was unlocked although the result could not be written")
+	}
+}
+
+// The answer and the password can come from one pipe
+func TestE2E_AnswerAndPasswordFromOnePipe(t *testing.T) {
+	pkg := buildPackageWithOverrides(t, testChainID, testController, testVault, docOverrides{})
+	dir := t.TempDir()
+	policyPath := writePolicyFile(t, dir, testChainID, testController, testVault, testProjectID, pkg)
+	if o := signPackage(t, pkg, dir, policyPath, "y\n"+pkg.password+"\n"); o.err != nil {
+		t.Fatalf("%v %s", o.err, o.stderr)
 	}
 }

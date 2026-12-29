@@ -1,12 +1,12 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"math/big"
 	"regexp"
 
+	"github.com/devlab-rwa/rwa-signer/internal/strict"
 	"github.com/devlab-rwa/rwa-spec/go/eip712"
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -42,13 +42,8 @@ var (
 
 func parseTypedData(raw []byte) (*typedData, error) {
 	var td typedData
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&td); err != nil {
+	if err := strict.Decode(raw, &td); err != nil {
 		return nil, fmt.Errorf("typed-data.json: %w", err)
-	}
-	if dec.More() {
-		return nil, fmt.Errorf("typed-data.json: trailing data")
 	}
 
 	if td.PrimaryType != "MintAttestation" && td.PrimaryType != "BurnAttestation" {

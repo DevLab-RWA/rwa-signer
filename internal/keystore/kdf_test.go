@@ -194,3 +194,18 @@ func TestDecryptV3Recovered_NeverPanics(t *testing.T) {
 		t.Error("expected an error for a structurally bogus V3 keystore")
 	}
 }
+
+// go-ethereum reads exactly "n", so another "N" must not hide a weak value
+func TestCheckV3KDFStrength_ReadsTheNamesOfGoEthereum(t *testing.T) {
+	for _, doc := range []string{
+		`{"crypto":{"kdf":"scrypt","kdfparams":{"n":4096,"N":131072,"r":8,"p":1}}}`,
+		`{"crypto":{"kdf":"scrypt","kdfparams":{"N":131072,"r":8,"p":1}}}`,
+		`{"crypto":{"kdf":"scrypt","kdfparams":{"n":"131072","r":8,"p":1}}}`,
+		`{"crypto":{"kdf":"pbkdf2","kdfparams":{"c":1000,"C":600000}}}`,
+		`{"crypto":{"kdf":"scrypt"}}`,
+	} {
+		if err := checkV3KDFStrength([]byte(doc)); err == nil || !strings.Contains(err.Error(), "weaker than the minimum") {
+			t.Errorf("%s: %v", doc, err)
+		}
+	}
+}

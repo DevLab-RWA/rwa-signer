@@ -333,3 +333,18 @@ func TestAppendDurable_ReportsEachFailure(t *testing.T) {
 		}
 	})
 }
+
+func TestAuditLogAnchored_RefusesEntryWithoutSequence(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "auditor.json")
+	if err := AppendAuditEvent(path, "event", nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{`{}`, `{"seq":0}`, `{"seq":-1}`} {
+		if err := os.WriteFile(DefaultAnchorPath(path), []byte(line+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyAuditLogAnchored(path, DefaultAnchorPath(path)); err == nil || !strings.Contains(err.Error(), "corrupted") {
+			t.Errorf("%s: %v", line, err)
+		}
+	}
+}
